@@ -25,7 +25,8 @@ static/fonts/               self-hosted WOFF2: Literata и Golos Text (кири�
 scripts/theme.js            тема, шапка, flash-сообщения, подтверждения
 scripts/app.js              генерация, рендер, прогресс, экспорт на лендинге
 scripts/roadmap.js          прогресс и экспорт на странице roadmap
-check_llm.py                проверка провайдера без вывода ключа
+check_llm.py                проверка провайдера и модели без вывода ключа
+test_llm_request.py         реальный roadmap-запрос через код приложения
 .env.example                пример конфигурации
 Dockerfile                  образ приложения (python:3.13-slim, non-root, healthcheck)
 docker-compose.yml          запуск в Docker с volume для SQLite
@@ -60,6 +61,15 @@ roadmap. Таблицы `users` и `roadmaps` создаются автомат�
 
 Скрипт не печатает ключ целиком и сообщает, принят ли он провайдером, какая
 модель доступна и в чём причина ошибки (неверный ключ, лимит, блокировка региона).
+
+Проверить саму модель реальным roadmap-запросом (тот же код, что и на сайте):
+
+```bash
+.venv/bin/python test_llm_request.py
+# другая модель или запрос:
+.venv/bin/python test_llm_request.py --model google/gemma-4-31b-it:free \
+    --prompt "Хочу освоить фотографию за 3 месяца" --pace интенсивный
+```
 
 ## Docker
 
@@ -144,7 +154,7 @@ DATABASE_URL=postgresql+psycopg://roadly:password@127.0.0.1:5432/roadly
 | DeepSeek                 | нужен     | да                | платно, недорого                |
 | SambaNova                | нужен     | да                | бесплатный тариф с лимитами     |
 | VseGPT / ProxyAPI        | нужен     | да                | бесплатные кредиты / платно     |
-| OpenRouter (Gemma 4 free)| нужен     | **нет**, HTTP 403 | ~50 запросов/сутки, VPN/прокси  |
+| OpenRouter (free)        | нужен     | бывает HTTP 403   | ~50 запросов/сутки, VPN/прокси  |
 | OpenAI                   | нужен     | **нет**, HTTP 403 | нужен VPN или `HTTPS_PROXY`     |
 | Ollama (локально)        | не нужен  | да                | скорость зависит от CPU         |
 
@@ -175,25 +185,34 @@ LLM_ALLOW_NO_KEY=0
 
 Подойдёт любой OpenAI-совместимый `/chat/completions`.
 
-### OpenRouter — бесплатная Gemma 4 (через прокси)
+### OpenRouter — бесплатные модели (через прокси)
 
 ```env
 LLM_CHAT_URL=https://openrouter.ai/api/v1/chat/completions
 LLM_BASE_URL=https://openrouter.ai/api/v1
 LLM_API_KEY=sk-or-v1-...
-LLM_MODEL=google/gemma-4-31b-it:free
+LLM_MODEL=nvidia/nemotron-3.5-super-vl:free
 LLM_ALLOW_NO_KEY=0
 HTTPS_PROXY=http://127.0.0.1:1080
 ```
 
-Бесплатная Gemma 4 31B на OpenRouter: около 50 запросов в сутки на аккаунт.
-Модель поддерживает русский язык и хорошо держит JSON-схему roadmap. Если
-`google/gemma-4-31b-it:free` недоступна, подойдёт
-`google/gemma-4-26b-a4b-it:free`.
+Проверенный вариант — `nvidia/nemotron-3.5-super-vl:free`: около 30 секунд на
+roadmap, 6 этапов и 30 задач, корректный русский JSON. Бесплатный тариф
+OpenRouter — около 50 запросов в сутки на аккаунт. Набор бесплатных моделей
+меняется, актуальный список:
 
-Для OpenRouter нужен VPN или прокси: провайдер отдаёт
-`403 Access denied by security policy` по IP из РФ. `httpx` читает
-`HTTPS_PROXY` из окружения автоматически.
+```bash
+.venv/bin/python test_llm_request.py --model <model-id>
+```
+
+Другие бесплатные варианты: `google/gemma-4-31b-it:free` (лучшее качество, но
+общий пул часто отдаёт 429), `google/gemma-4-26b-a4b-it:free`,
+`particle-ai/particle-1:free` (быстро, но нестабильный rate-limit).
+
+OpenRouter может отдавать `403 Access denied by security policy` по IP из РФ —
+доступность зависит от региона и текущей политики. Если запросы падают с 403,
+включите VPN или прокси: `httpx` читает `HTTPS_PROXY` из окружения
+автоматически.
 
 ### Локальная Ollama
 

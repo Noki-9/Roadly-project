@@ -95,11 +95,12 @@ def main() -> None:
                     try:
                         ids = [m.get("id") for m in models.json().get("data", []) if isinstance(m, dict)]
                         available = model in ids
-                        print(f"Модели:     доступно {len(ids)}; {model} {'найдена' if available else 'не найдена в списке'}")
+                        print(f"Модели:     доступно {len(ids)}; {model} {'найдена' if available else 'НЕ найдена в списке'}")
                     except (ValueError, AttributeError):
                         print("Модели:     список получен")
-                    print("✓ Ключ принят провайдером.")
-                    return
+                    print("Ключ:       принят провайдером.")
+                    # Не выходим: модель может быть в списке, но не поддерживать
+                    # /chat/completions (например, decisions-модели OpenRouter).
                 if models.status_code in (401, 403):
                     if is_region_block(models.text):
                         fail(
@@ -115,9 +116,9 @@ def main() -> None:
                 headers=headers,
                 json={
                     "model": model,
-                    "max_tokens": 20,
+                    "max_tokens": 512,
                     "temperature": 0,
-                    "messages": [{"role": "user", "content": "Ответь одним словом: работает"}],
+                    "messages": [{"role": "user", "content": "Ответь по-русски одним словом: работает"}],
                 },
             )
 
@@ -154,12 +155,24 @@ def main() -> None:
                 fail(3, f"Провайдер вернул HTTP {check.status_code}: {safe(str(detail))[:300]}")
 
             try:
-                content = check.json()["choices"][0]["message"]["content"]
+                message = check.json()["choices"][0]["message"]
+                content = message["content"]
             except (ValueError, KeyError, IndexError, TypeError):
                 fail(3, "Неожиданный формат ответа провайдера.")
 
+            if content is None:
+                reasoning = message.get("reasoning")
+                if reasoning:
+                    fail(
+                        3,
+                        "Модель вернула только reasoning-блок без content. "
+                        "Для roadmap нужен обычный ответ — выберите другую модель "
+                        "или увеличьте LLM_MAX_TOKENS.",
+                    )
+                fail(3, "Модель вернула пустой content. Проверьте модель и LLM_MAX_TOKENS.")
+
             print(f"Ответ:      {str(content)[:80]!r}")
-            print("✓ Провайдер работает и отвечает.")
+            print("✓ Провайдер и модель отвечают.")
     except httpx.TimeoutException:
         fail(3, "Таймаут запроса. Проверьте сеть или LLM_CHAT_URL.")
     except httpx.HTTPError as exc:

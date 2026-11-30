@@ -229,7 +229,7 @@
 
         if (abortController) abortController.abort();
         abortController = new AbortController();
-        const timeout = setTimeout(() => abortController.abort(), 90_000);
+        const timeout = setTimeout(() => abortController.abort(), 150_000);
 
         startLoading();
         if (el.result) el.result.hidden = true;
@@ -297,7 +297,7 @@
             if (error.name === "AbortError") {
                 showError(
                     "Превышено время ожидания",
-                    "Генерация заняла больше 90 секунд. Попробуйте ещё раз или упростите запрос."
+                    "Генерация заняла больше 150 секунд. Попробуйте ещё раз или упростите запрос."
                 );
             } else if (error.message.includes("Ошибка проверки безопасности") || error.message.includes("Сессия устарела")) {
                 showError(
